@@ -925,5 +925,86 @@ if (S.session) {
 }
 
 </script>
+  
+<script>
+const ATGA_SERVER = "wss://atga-sync-demo.onrender.com";
+const ATGA_ROOM = "atga-main";
+
+let atgaSocket;
+let atgaReconnectTimer;
+
+function connectATGA() {
+  atgaSocket = new WebSocket(ATGA_SERVER);
+
+  atgaSocket.onopen = function () {
+    console.log("Connected to ATGA server");
+
+    atgaSocket.send(JSON.stringify({
+      type: "join",
+      room: ATGA_ROOM
+    }));
+  };
+
+  atgaSocket.onmessage = function (event) {
+    let data;
+
+    try {
+      data = JSON.parse(event.data);
+    } catch (error) {
+      return;
+    }
+
+    if (data.type === "joined") {
+      console.log("Joined room. Connected phones:", data.peers);
+    }
+
+    if (data.type === "peer-joined") {
+      console.log("The other phone connected!");
+    }
+
+    if (data.type === "peer-left") {
+      console.log("The other phone disconnected.");
+    }
+
+    if (data.type === "room-full") {
+      console.log("This room already has two phones.");
+    }
+
+    if (data.type === "sync") {
+      console.log("Data received from other phone:", data.payload);
+
+      window.dispatchEvent(
+        new CustomEvent("atga-sync-received", {
+          detail: data.payload
+        })
+      );
+    }
+  };
+
+  atgaSocket.onclose = function () {
+    console.log("Disconnected. Reconnecting...");
+    clearTimeout(atgaReconnectTimer);
+    atgaReconnectTimer = setTimeout(connectATGA, 3000);
+  };
+
+  atgaSocket.onerror = function () {
+    console.log("WebSocket connection error.");
+  };
+}
+
+function sendATGAData(payload) {
+  if (!atgaSocket || atgaSocket.readyState !== WebSocket.OPEN) {
+    console.log("Not connected. Data was not sent.");
+    return;
+  }
+
+  atgaSocket.send(JSON.stringify({
+    type: "sync",
+    payload: payload
+  }));
+}
+
+connectATGA();
+</script>
 </body>
 </html>
