@@ -924,20 +924,40 @@ if (S.session) {
   render();
 }
 
-</script>
-  
+<div id="atga-status" style="
+  position:fixed;
+  bottom:12px;
+  right:12px;
+  z-index:999999;
+  background:#222;
+  color:white;
+  padding:10px 15px;
+  border-radius:8px;
+  font-size:13px;
+">
+  ATGA: Connecting...
+</div>
+
 <script>
 const ATGA_SERVER = "wss://atga-sync-demo.onrender.com";
 const ATGA_ROOM = "atga-main";
 
+const statusBox = document.getElementById("atga-status");
+
+function showATGAStatus(message, color) {
+  statusBox.textContent = "ATGA: " + message;
+  statusBox.style.background = color;
+}
+
 let atgaSocket;
-let atgaReconnectTimer;
 
 function connectATGA() {
+  showATGAStatus("Connecting...", "#555");
+
   atgaSocket = new WebSocket(ATGA_SERVER);
 
   atgaSocket.onopen = function () {
-    console.log("Connected to ATGA server");
+    showATGAStatus("Connected! Joining room...", "#1769aa");
 
     atgaSocket.send(JSON.stringify({
       type: "join",
@@ -946,62 +966,33 @@ function connectATGA() {
   };
 
   atgaSocket.onmessage = function (event) {
-    let data;
-
-    try {
-      data = JSON.parse(event.data);
-    } catch (error) {
-      return;
-    }
+    const data = JSON.parse(event.data);
 
     if (data.type === "joined") {
-      console.log("Joined room. Connected phones:", data.peers);
+      showATGAStatus("Joined room! Phones: " + data.peers, "#16803c");
     }
 
     if (data.type === "peer-joined") {
-      console.log("The other phone connected!");
+      showATGAStatus("Both phones connected!", "#16803c");
     }
 
     if (data.type === "peer-left") {
-      console.log("The other phone disconnected.");
+      showATGAStatus("Other phone disconnected", "#a66b00");
     }
 
     if (data.type === "room-full") {
-      console.log("This room already has two phones.");
+      showATGAStatus("Room is full", "#b42318");
     }
-
-    if (data.type === "sync") {
-      console.log("Data received from other phone:", data.payload);
-
-      window.dispatchEvent(
-        new CustomEvent("atga-sync-received", {
-          detail: data.payload
-        })
-      );
-    }
-  };
-
-  atgaSocket.onclose = function () {
-    console.log("Disconnected. Reconnecting...");
-    clearTimeout(atgaReconnectTimer);
-    atgaReconnectTimer = setTimeout(connectATGA, 3000);
   };
 
   atgaSocket.onerror = function () {
-    console.log("WebSocket connection error.");
+    showATGAStatus("Connection error", "#b42318");
   };
-}
 
-function sendATGAData(payload) {
-  if (!atgaSocket || atgaSocket.readyState !== WebSocket.OPEN) {
-    console.log("Not connected. Data was not sent.");
-    return;
-  }
-
-  atgaSocket.send(JSON.stringify({
-    type: "sync",
-    payload: payload
-  }));
+  atgaSocket.onclose = function () {
+    showATGAStatus("Disconnected. Reconnecting...", "#a66b00");
+    setTimeout(connectATGA, 3000);
+  };
 }
 
 connectATGA();
